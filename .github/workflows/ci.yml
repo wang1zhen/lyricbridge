@@ -35,18 +35,21 @@ jobs:
       - name: Command line only build
         run: cargo build -p lyricbridge --no-default-features
 
-  release:
+  package:
     name: package (${{ matrix.target }})
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
-          - { os: macos-latest, target: aarch64-apple-darwin }
-          - { os: macos-13, target: x86_64-apple-darwin }
-          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, formats: "deb,appimage" }
+          - { os: macos-latest, target: aarch64-apple-darwin, formats: "dmg" }
+          - { os: macos-latest, target: x86_64-apple-darwin, formats: "dmg" }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, formats: "nsis" }
     runs-on: ${{ matrix.os }}
+    env:
+      NAME: lyricbridge-${{ github.ref_name }}-${{ matrix.target }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -58,10 +61,53 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
             libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev libssl-dev pkg-config
-      - run: cargo install cargo-packager --locked
-      - run: cargo build --release -p lyricbridge --target ${{ matrix.target }}
-      - run: cargo packager --release -p lyricbridge --target ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Build
+        run: cargo build --release --locked -p lyricbridge --target ${{ matrix.target }}
+      - name: Archive (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir -p dist "$NAME"
+          cp target/${{ matrix.target }}/release/lyricbridge README.md LICENSE NOTICE "$NAME"/
+          tar -czf "dist/$NAME.tar.gz" "$NAME"
+      - name: Archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist, $env:NAME | Out-Null
+          Copy-Item target/${{ matrix.target }}/release/lyricbridge.exe, README.md, LICENSE, NOTICE $env:NAME
+          Compress-Archive -Path $env:NAME -DestinationPath "dist/$env:NAME.zip"
+      - name: Installers
+        shell: bash
+        run: |
+          cargo install cargo-packager --locked
+          cargo packager --release -p lyricbridge --target ${{ matrix.target }} --formats ${{ matrix.formats }} --out-dir "$PWD/packager"
+          find "$PWD/packager" -maxdepth 1 -type f \( -name '*.deb' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.exe' \) -exec cp {} dist/ \;
+          ls -la dist
       - uses: actions/upload-artifact@v4
         with:
-          name: lyricbridge-${{ matrix.target }}
-          path: target/${{ matrix.target }}/release/packager/*
+          name: ${{ env.NAME }}
+          path: dist/*
+          if-no-files-found: error
+
+  github-release:
+    name: GitHub release
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: ls -la dist && (cd dist && sha256sum * > SHA256SUMS.txt)
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: LyricBridge ${{ github.ref_name }}
+          files: dist/*
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}

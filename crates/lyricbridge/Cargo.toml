@@ -28,6 +28,3 @@ product-name = "LyricBridge"
 identifier = "io.github.lyricbridge"
 category = "Music"
 icons = ["../../assets/app-logo.png"]
-before-packaging-command = "cargo build --release -p lyricbridge"
-formats = ["app", "dmg", "nsis", "appimage", "deb"]
-out-dir = "../../target/release/packager"

@@ -2,3 +2,5 @@
 /screenshots
 *.swp
 .DS_Store
+/packager
+/dist
