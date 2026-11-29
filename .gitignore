@@ -1,0 +1,4 @@
+/target
+/screenshots
+*.swp
+.DS_Store

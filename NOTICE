@@ -1,0 +1,14 @@
+LyricBridge
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This project is a Rust rewrite of 163MusicLyrics / MusicLyricApp
+(https://github.com/jitwxs/163MusicLyrics), Copyright jitwxs, licensed under the
+Apache License, Version 2.0. The lyric processing rules, provider protocols,
+localization strings (assets/locales/{zh-CN,zh-TW,en-US}.json), the application
+logo and the Soda Music test fixtures are derived from that project.
+
+Material Symbols icons (assets/icons/*.svg) are Copyright Google LLC, licensed
+under the Apache License, Version 2.0 (assets/icons/LICENSE).
+
+The graphical interface is built with GPUI (Zed Industries, Apache-2.0) and
+gpui-component (Longbridge, Apache-2.0).

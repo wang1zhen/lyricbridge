@@ -1,0 +1,41 @@
+[package]
+name = "lyricbridge-core"
+description = "Core library of LyricBridge: lyric engine, provider abstraction, settings, cache and storage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+async-trait.workspace = true
+chrono.workspace = true
+dashmap.workspace = true
+directories.workspace = true
+encoding_rs.workspace = true
+futures.workspace = true
+html-escape.workspace = true
+lofty.workspace = true
+md-5.workspace = true
+parking_lot.workspace = true
+pinyin.workspace = true
+rand.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+toml.workspace = true
+tracing.workspace = true
+unicode-normalization.workspace = true
+url.workspace = true
+uuid.workspace = true
+whatlang.workspace = true
+zhconv.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

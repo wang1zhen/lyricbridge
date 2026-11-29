@@ -1,0 +1,33 @@
+[package]
+name = "lyricbridge"
+description = "Fetch, convert and save lyrics from NetEase Cloud Music, QQ Music and Soda Music — GUI and command line"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+default-run = "lyricbridge"
+
+[features]
+default = ["gui"]
+gui = ["dep:lyricbridge-gui"]
+experimental-providers = ["lyricbridge-providers/experimental-providers"]
+
+[dependencies]
+lyricbridge-cli.workspace = true
+lyricbridge-providers.workspace = true
+lyricbridge-gui = { workspace = true, optional = true }
+
+[[bin]]
+name = "lyricbridge"
+path = "src/main.rs"
+
+[package.metadata.packager]
+product-name = "LyricBridge"
+identifier = "io.github.lyricbridge"
+category = "Music"
+icons = ["../../assets/app-logo.png"]
+before-packaging-command = "cargo build --release -p lyricbridge"
+formats = ["app", "dmg", "nsis", "appimage", "deb"]
+out-dir = "../../target/release/packager"

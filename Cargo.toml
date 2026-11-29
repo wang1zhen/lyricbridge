@@ -1,0 +1,60 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/providers", "crates/cli", "crates/gui", "crates/lyricbridge"]
+default-members = ["crates/core", "crates/providers", "crates/cli", "crates/lyricbridge"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "Apache-2.0"
+repository = "https://github.com/wang1zhen/lyricbridge"
+authors = ["LyricBridge contributors"]
+
+[workspace.dependencies]
+lyricbridge-core = { path = "crates/core" }
+lyricbridge-providers = { path = "crates/providers" }
+lyricbridge-cli = { path = "crates/cli" }
+lyricbridge-gui = { path = "crates/gui" }
+
+anyhow = "1"
+async-trait = "0.1"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4.5", features = ["derive", "env", "wrap_help"] }
+dashmap = "6"
+directories = "6"
+encoding_rs = "0.8"
+flate2 = "1"
+futures = "0.3"
+html-escape = "0.3"
+lofty = "0.25"
+md-5 = "0.10"
+num-bigint = "0.4"
+parking_lot = "0.12"
+pinyin = "0.11"
+quick-xml = "0.42"
+rand = "0.9"
+regex = "1"
+reqwest = { version = "0.13", features = ["json", "form", "query", "gzip", "brotli", "deflate", "socks"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "fs"] }
+toml = "0.9"
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+unicode-normalization = "0.1"
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+whatlang = "0.18"
+zhconv = { version = "0.4", default-features = false, features = ["mediawiki"] }
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
