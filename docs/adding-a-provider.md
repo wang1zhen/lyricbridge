@@ -5,7 +5,12 @@ LyricBridge talks to music services only through the `MusicProvider` trait
 service: they read the provider's `ProviderDescriptor` and `Capabilities`. Adding YouTube Music, Apple
 Music, Spotify or anything else therefore means writing one module.
 
-Skeletons for Spotify, Apple Music and YouTube Music live in `crates/providers/src/future/` (enabled with
+Real examples of every shape live in `crates/providers/src/`: full catalogs (`netease`, `qq`, `kugou`),
+lyrics-only databases (`lrclib`), services without a details endpoint that remember what search returned
+(`kuwo`, `migu`, `youtube_music` with `memo::Memo`), and encrypted formats (`qq/qrc.rs`, `kugou.rs`,
+`migu.rs`).
+
+Skeletons for Spotify and Apple Music live in `crates/providers/src/future/` (enabled with
 the `experimental-providers` feature). Each one already declares its descriptor and documents the API it
 is meant to use.
 

@@ -464,7 +464,10 @@ pub fn import_legacy_json(text: &str) -> Result<Settings> {
             .collect();
     }
     set_enum!(l.lost_rule, TransLostRule, trans, "LostRule");
-    set!(l.match_tolerance_ms, i(trans, "MatchPrecisionDeviation"));
+    // 0 was the original default; keep LyricBridge's default (300 ms) unless a tolerance was chosen.
+    if let Some(v) = i(trans, "MatchPrecisionDeviation").filter(|v| *v > 0) {
+        l.match_tolerance_ms = v;
+    }
     set_enum!(l.layout, LyricLayout, param, "ShowLrcType");
     set!(l.merge_separator, s(param, "LrcMergeSeparator"));
     set_enum!(l.format, OutputFormat, param, "OutputFileFormat");
@@ -559,6 +562,13 @@ mod tests {
         );
         assert_eq!(s.lyrics.lost_rule, TransLostRule::FillOrigin);
         assert_eq!(s.lyrics.match_tolerance_ms, 30);
+        let zero =
+            import_legacy_json(r#"{"Config":{"TransConfig":{"MatchPrecisionDeviation":0}}}"#)
+                .unwrap();
+        assert_eq!(
+            zero.lyrics.match_tolerance_ms, 300,
+            "the original default 0 maps to the new default"
+        );
         assert_eq!(s.lyrics.layout, LyricLayout::Merge);
         assert_eq!(s.lyrics.format, OutputFormat::Srt);
         assert_eq!(s.output.encoding, OutputEncoding::Utf16);

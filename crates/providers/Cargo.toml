@@ -1,6 +1,6 @@
 [package]
 name = "lyricbridge-providers"
-description = "Music providers of LyricBridge: NetEase Cloud Music, QQ Music and Soda Music"
+description = "Music providers of LyricBridge: NetEase, QQ Music, Kugou, Kuwo, Migu, Soda, LRCLIB and YouTube Music"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,11 +9,16 @@ repository.workspace = true
 authors.workspace = true
 
 [features]
-default = ["netease", "qq", "soda"]
+default = ["netease", "qq", "soda", "kugou", "kuwo", "migu", "lrclib", "youtube_music"]
 netease = []
 qq = []
 soda = []
-# Skeletons of future providers (Spotify, Apple Music, YouTube Music). Not functional yet.
+kugou = []
+kuwo = []
+migu = []
+lrclib = []
+youtube_music = []
+# Skeletons of future providers (Spotify, Apple Music). Not functional yet.
 experimental-providers = []
 
 [dependencies]

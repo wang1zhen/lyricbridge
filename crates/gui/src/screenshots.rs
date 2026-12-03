@@ -169,7 +169,8 @@ pub fn capture_all(out: &Path, dark: bool) {
                 r.goto(Page::Search, w, cx);
                 r.search.update(cx, |s, cx| {
                     s.query.update(cx, |q, cx| q.set_value("八部众曲", w, cx));
-                    s.select_provider(2, cx);
+                    let soda = s.provider_index("soda");
+                    s.set_provider(soda, w, cx);
                     s.search(true, w, cx);
                 });
             }),

@@ -7,6 +7,10 @@ Apache License, Version 2.0. The lyric processing rules, provider protocols,
 localization strings (assets/locales/{zh-CN,zh-TW,en-US}.json), the application
 logo and the Soda Music test fixtures are derived from that project.
 
+The Migu MRC lyric decryption (an XXTEA variant on 64-bit words) and the Kugou
+KRC key were documented by the open-source community (LDDC, Lyrics Companion,
+LiriQo and others); LyricBridge contains independent implementations.
+
 Material Symbols icons (assets/icons/*.svg) are Copyright Google LLC, licensed
 under the Apache License, Version 2.0 (assets/icons/LICENSE).
 

@@ -3912,7 +3912,7 @@ dependencies = [
 
 [[package]]
 name = "lyricbridge"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "lyricbridge-cli",
  "lyricbridge-gui",
@@ -3921,7 +3921,7 @@ dependencies = [
 
 [[package]]
 name = "lyricbridge-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -3939,7 +3939,7 @@ dependencies = [
 
 [[package]]
 name = "lyricbridge-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3972,7 +3972,7 @@ dependencies = [
 
 [[package]]
 name = "lyricbridge-gui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "gpui-component",
@@ -3997,7 +3997,7 @@ dependencies = [
 
 [[package]]
 name = "lyricbridge-providers"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes",
  "async-trait",

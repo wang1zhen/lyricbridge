@@ -100,6 +100,24 @@ impl QqMusic {
         parse_json(&text(resp).await?)
     }
 
+    /// Search suggestions (`smartbox_new.fcg`): a handful of songs or albums, no sign-in needed.
+    async fn smartbox(
+        &self,
+        cx: &RequestCx,
+        keyword: &str,
+        kind: SearchKind,
+    ) -> Result<Vec<SearchItem>> {
+        let resp = cx
+            .http
+            .get("https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg")
+            .header("Referer", "https://y.qq.com/")
+            .query(&[("key", keyword), ("format", "json")])
+            .send()
+            .await?;
+        let v = parse_json(&text(resp).await?)?;
+        Ok(parse_smartbox(v.o("data"), kind))
+    }
+
     async fn song_info(&self, cx: &RequestCx, id: &str) -> Result<Value> {
         const CALLBACK: &str = "getOneSongInfoCallback";
         let key = if id.chars().all(|c| c.is_ascii_digit()) {
@@ -171,47 +189,124 @@ fn to_song(v: &Value) -> Song {
     }
 }
 
-/// Converts `req_1.data.body` of a search response.
+static TAG_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]*>").unwrap());
+
+/// Removes search highlighting (`<em>…</em>`) and decodes HTML entities.
+pub fn clean(s: &str) -> String {
+    html_escape::decode_html_entities(&TAG_RE.replace_all(s, ""))
+        .trim()
+        .to_owned()
+}
+
+fn clean_names(v: &[Value]) -> Vec<String> {
+    v.iter()
+        .map(|x| clean(&x.s("name")))
+        .filter(|n| !n.is_empty())
+        .collect()
+}
+
+/// Leading number of a text such as `223首  包含…`.
+fn leading_number(s: &str) -> i64 {
+    s.trim()
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect::<String>()
+        .parse()
+        .unwrap_or(0)
+}
+
+/// Converts the `data` of a `smartbox_new.fcg` response (songs and albums only).
+pub fn parse_smartbox(data: &Value, kind: SearchKind) -> Vec<SearchItem> {
+    let split = |s: String| -> Vec<String> {
+        clean(&s)
+            .split(['/', '、'])
+            .map(str::trim)
+            .filter(|x| !x.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    match kind {
+        SearchKind::Song => data
+            .o("song")
+            .arr("itemlist")
+            .iter()
+            .filter(|x| !x.s("mid").is_empty())
+            .map(|x| SearchItem::Song {
+                display_id: x.s("mid"),
+                title: clean(&x.s("name")),
+                artists: split(x.s("singer")),
+                album: String::new(),
+                duration_ms: 0,
+            })
+            .collect(),
+        SearchKind::Album => data
+            .o("album")
+            .arr("itemlist")
+            .iter()
+            .filter(|x| !x.s("mid").is_empty())
+            .map(|x| SearchItem::Album {
+                display_id: x.s("mid"),
+                name: clean(&x.s("name")),
+                artists: split(x.s("singer")),
+                song_count: 0,
+                publish_date: String::new(),
+            })
+            .collect(),
+        SearchKind::Playlist => Vec::new(),
+    }
+}
+
+/// Converts `req_1.data.body` of a `DoSearchForQQMusicMobile` response.
 pub fn parse_search(body: &Value, kind: SearchKind) -> Vec<SearchItem> {
     match kind {
         SearchKind::Song => body
-            .o("song")
-            .arr("list")
+            .arr("item_song")
             .iter()
+            .filter(|s| !s.s("mid").is_empty())
             .map(|s| SearchItem::Song {
-                display_id: s.s("id"),
+                display_id: s.s("mid"),
                 title: {
-                    let t = s.s("title");
-                    if t.is_empty() { s.s("name") } else { t }
+                    let t = clean(&s.s("title"));
+                    if t.is_empty() { clean(&s.s("name")) } else { t }
                 },
-                artists: names(s.arr("singer")),
-                album: s.o("album").s("name"),
+                artists: clean_names(s.arr("singer")),
+                album: clean(&s.o("album").s("name")),
                 duration_ms: s.i("interval") * 1000,
             })
             .collect(),
         SearchKind::Album => body
-            .o("album")
-            .arr("list")
+            .arr("item_album")
             .iter()
+            .filter(|a| !a.s("albummid").is_empty())
             .map(|a| SearchItem::Album {
-                display_id: a.s("albumMID"),
-                name: a.s("albumName"),
-                artists: names(a.arr("singer_list")),
-                song_count: a.i("song_count"),
-                publish_date: a.s("publicTime"),
+                display_id: a.s("albummid"),
+                name: clean(&a.s("name")),
+                artists: {
+                    let list = clean_names(a.arr("singer_list"));
+                    if list.is_empty() {
+                        vec![clean(&a.s("singer"))]
+                    } else {
+                        list
+                    }
+                },
+                song_count: a.i("song_num"),
+                publish_date: a.s("publish_date"),
             })
             .collect(),
         SearchKind::Playlist => body
-            .o("songlist")
-            .arr("list")
+            .arr("item_songlist")
             .iter()
-            .map(|p| SearchItem::Playlist {
-                display_id: p.s("dissid"),
-                name: html_escape::decode_html_entities(&p.s("dissname")).into_owned(),
-                author: p.o("creator").s("name"),
-                description: p.s("introduction"),
-                play_count: p.i("listennum"),
-                song_count: p.i("song_count"),
+            .filter(|p| !p.s("dissid").is_empty())
+            .map(|p| {
+                let description = clean(&p.s("description"));
+                SearchItem::Playlist {
+                    display_id: p.s("dissid"),
+                    name: clean(&p.s("dissname")),
+                    author: clean(&p.s("nickname")),
+                    song_count: leading_number(&description),
+                    description,
+                    play_count: p.i("listennum"),
+                }
             })
             .collect(),
     }
@@ -350,34 +445,57 @@ impl MusicProvider for QqMusic {
             SearchKind::Album => 2,
             SearchKind::Playlist => 3,
         };
+        // The mobile search answers without a signed-in cookie (the desktop one returns 2001 since 2026).
         let body = json!({
-            "comm": { "ct": 20, "cv": 1859, "uin": "0", "format": "json", "platform": "yqq" },
+            "comm": { "ct": 11, "cv": "1003006", "uin": "0" },
             "req_1": {
-                "method": "DoSearchForQQMusicDesktop",
+                "method": "DoSearchForQQMusicMobile",
                 "module": "music.search.SearchCgiService",
-                "param": { "num_per_page": "20", "page_num": "1", "query": keyword, "search_type": ty }
+                "param": { "num_per_page": 20, "page_num": 1, "query": keyword, "search_type": ty }
             }
         });
-        let resp = self.post_json(cx, MUSICU, &body).await?;
-        let req = resp.o("req_1");
-        if resp.i("code") == 0
-            && req.i("code") == 0
-            && req.o("data").i("code") == 0
-            && !req.o("data").o("body").is_null()
-        {
-            return Ok(SearchResults {
-                provider: ProviderId::QQ,
-                kind,
-                items: parse_search(req.o("data").o("body"), kind),
-            });
+        // Anonymous requests are often answered with 2001 ("sign in") and succeed a moment later.
+        let mut last_code = (0, 0);
+        for (attempt, delay_ms) in [0u64, 800, 1600, 3000].into_iter().enumerate() {
+            if attempt > 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+            }
+            let resp = self.post_json(cx, MUSICU, &body).await?;
+            let req = resp.o("req_1");
+            if resp.i("code") == 0
+                && req.i("code") == 0
+                && req.o("data").i("code") == 0
+                && !req.o("data").o("body").is_null()
+            {
+                return Ok(SearchResults {
+                    provider: ProviderId::QQ,
+                    kind,
+                    items: parse_search(req.o("data").o("body"), kind),
+                });
+            }
+            last_code = (resp.i("code"), req.i("code"));
+            if req.i("code") != NEED_LOGIN_CODE {
+                break;
+            }
+            tracing::debug!("QQ search answered {NEED_LOGIN_CODE}, retrying");
         }
-        if req.i("code") == NEED_LOGIN_CODE {
+        if last_code.1 == NEED_LOGIN_CODE {
+            // The suggestion endpoint always answers, with a few songs or albums: better than nothing.
+            if kind != SearchKind::Playlist
+                && let Ok(items) = self.smartbox(cx, keyword, kind).await
+                && !items.is_empty()
+            {
+                return Ok(SearchResults {
+                    provider: ProviderId::QQ,
+                    kind,
+                    items,
+                });
+            }
             return Err(Error::NeedLogin);
         }
         Err(Error::Network(format!(
             "QQ search code {}/{}",
-            resp.i("code"),
-            req.i("code")
+            last_code.0, last_code.1
         )))
     }
 
@@ -572,6 +690,66 @@ impl MusicProvider for QqMusic {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn smartbox_fallback() {
+        let data: Value = serde_json::from_str(
+            r#"{"song":{"itemlist":[{"id":"97773","mid":"0039MnYb0qxYhV","name":"晴天","singer":"周杰伦"}]},
+                "album":{"itemlist":[{"id":"8220","mid":"000MkMni19ClKG","name":"叶惠美","singer":"周杰伦"}]}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            parse_smartbox(&data, SearchKind::Song)[0].display_id(),
+            "0039MnYb0qxYhV"
+        );
+        assert_eq!(
+            parse_smartbox(&data, SearchKind::Album)[0].title(),
+            "叶惠美"
+        );
+        assert!(parse_smartbox(&data, SearchKind::Playlist).is_empty());
+    }
+
+    #[test]
+    fn mobile_search_results_are_cleaned() {
+        let body: Value = serde_json::from_str(r#"{
+            "item_song":[{"id":97773,"mid":"0039MnYb0qxYhV","name":"晴天","title":"<em>晴天</em>","interval":269,
+                "singer":[{"name":"周杰伦","title":"<em>周杰伦</em>"}],"album":{"name":"叶惠美"}}],
+            "item_album":[{"albummid":"000MkMni19ClKG","name":"<em>叶惠美</em>","singer":"<em>周杰伦</em>",
+                "singer_list":[{"name":"周杰伦"}],"publish_date":"2003-07-31","song_num":11}],
+            "item_songlist":[{"dissid":"3805603854","dissname":"周杰伦 &amp; <em>晴天</em>","nickname":"歌单狂魔",
+                "listennum":910675634,"description":"223首  包含「<em>晴天</em>」 歌单狂魔"}]}"#).unwrap();
+        assert_eq!(
+            parse_search(&body, SearchKind::Song),
+            vec![SearchItem::Song {
+                display_id: "0039MnYb0qxYhV".into(),
+                title: "晴天".into(),
+                artists: vec!["周杰伦".into()],
+                album: "叶惠美".into(),
+                duration_ms: 269_000
+            }]
+        );
+        assert_eq!(
+            parse_search(&body, SearchKind::Album),
+            vec![SearchItem::Album {
+                display_id: "000MkMni19ClKG".into(),
+                name: "叶惠美".into(),
+                artists: vec!["周杰伦".into()],
+                song_count: 11,
+                publish_date: "2003-07-31".into()
+            }]
+        );
+        assert_eq!(
+            parse_search(&body, SearchKind::Playlist),
+            vec![SearchItem::Playlist {
+                display_id: "3805603854".into(),
+                name: "周杰伦 & 晴天".into(),
+                author: "歌单狂魔".into(),
+                description: "223首  包含「晴天」 歌单狂魔".into(),
+                play_count: 910_675_634,
+                song_count: 223
+            }]
+        );
+    }
 
     #[test]
     fn share_links() {

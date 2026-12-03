@@ -4,18 +4,15 @@
 
 mod apple_music;
 mod spotify;
-mod youtube_music;
 
 pub use apple_music::AppleMusic;
 pub use spotify::Spotify;
-pub use youtube_music::YouTubeMusic;
 
 use lyricbridge_core::provider::ProviderRegistry;
 
 pub fn register(r: &mut ProviderRegistry) {
     r.register(Spotify::new());
     r.register(AppleMusic::new());
-    r.register(YouTubeMusic::new());
 }
 
 /// Implements the required trait methods as "unsupported" for a skeleton provider.

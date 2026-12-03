@@ -135,7 +135,7 @@ pub enum IdRule {
     Numeric,
     /// ASCII letters and digits (QQ song mids).
     Alphanumeric,
-    /// Anything without whitespace (future providers with base62 or URI-style ids).
+    /// ASCII letters, digits, `-`, `_` and `.` (YouTube video ids, base62 ids).
     Token,
 }
 
@@ -147,8 +147,13 @@ impl IdRule {
         match self {
             IdRule::Numeric => s.chars().all(|c| c.is_numeric()),
             IdRule::Alphanumeric => s.chars().all(|c| c.is_ascii_alphanumeric()),
-            IdRule::Token => !s.chars().any(char::is_whitespace),
+            IdRule::Token => s.chars().all(Self::token_char),
         }
+    }
+
+    /// Characters of a [`IdRule::Token`] id (YouTube video ids use `-` and `_`).
+    pub fn token_char(c: char) -> bool {
+        c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')
     }
 }
 

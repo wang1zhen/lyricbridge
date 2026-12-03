@@ -40,6 +40,8 @@ pub struct SearchPage {
     editor: Entity<EditorState>,
     providers: Vec<ProviderId>,
     provider_ix: usize,
+    provider_labels: Vec<SharedString>,
+    provider_sel: Entity<Choice>,
     kind: SearchKind,
     fuzzy: bool,
     loading: bool,
@@ -80,6 +82,11 @@ impl SearchPage {
             .iter()
             .position(|p| *p == s.search.provider)
             .unwrap_or(0);
+        let provider_labels: Vec<SharedString> = providers
+            .iter()
+            .map(|p| provider_name(p, cx).into())
+            .collect();
+        let provider_sel = choice(provider_labels.clone(), provider_ix, window, cx);
         let query = widgets::text_input(t("UI.SearchPlaceholder"), "", window, cx);
         let editor = widgets::lyric_editor(md(cx).c.outline, window, cx);
 
@@ -128,6 +135,17 @@ impl SearchPage {
                 }
             }),
         ];
+        subs.push(cx.subscribe_in(
+            &provider_sel,
+            window,
+            |this, _, ev: &SelectEvent<Vec<SharedString>>, window, cx| {
+                if let SelectEvent::Confirm(Some(_)) = ev
+                    && let Some(i) = choice_index(&this.provider_sel, &this.provider_labels, cx)
+                {
+                    this.set_provider(i, window, cx);
+                }
+            },
+        ));
         subs.push(cx.subscribe_in(
             &layout_sel,
             window,
@@ -182,6 +200,8 @@ impl SearchPage {
             editor,
             providers,
             provider_ix,
+            provider_labels,
+            provider_sel,
             kind: s.search.kind,
             fuzzy: false,
             loading: false,
@@ -214,8 +234,34 @@ impl SearchPage {
     }
 
     #[cfg_attr(not(feature = "screenshots"), allow(dead_code))]
-    pub(crate) fn select_provider(&mut self, ix: usize, cx: &mut Context<Self>) {
+    pub(crate) fn provider_index(&self, id: &str) -> usize {
+        self.providers
+            .iter()
+            .position(|p| p.as_str() == id)
+            .unwrap_or(0)
+    }
+
+    /// Selects a provider; falls back to song search when it cannot do the current kind.
+    pub(crate) fn set_provider(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.provider_ix = ix.min(self.providers.len().saturating_sub(1));
+        let caps = engine(cx)
+            .registry
+            .get(&self.provider())
+            .map(|p| p.descriptor().capabilities.clone());
+        if let Some(c) = caps {
+            let ok = if self.fuzzy {
+                c.supports_search(self.kind)
+            } else {
+                c.supports_lookup(self.kind)
+            };
+            if !ok {
+                self.kind = SearchKind::Song;
+            }
+        }
+        let ix = self.provider_ix;
+        self.provider_sel.update(cx, |s, cx| {
+            s.set_selected_index(Some(gpui_component::IndexPath::new(ix)), window, cx)
+        });
         cx.notify();
     }
 
@@ -494,7 +540,7 @@ impl SearchPage {
         self.link = None;
         let song = item.song.clone();
         if let Some(ix) = self.providers.iter().position(|p| *p == song.provider) {
-            self.provider_ix = ix;
+            self.set_provider(ix, window, cx);
         }
         self.current = Some(item);
         self.refresh_preview(window, cx);
@@ -792,22 +838,24 @@ impl SearchPage {
             })
         };
 
-        let mut providers = Segmented::new("providers")
-            .selected(self.provider_ix)
-            .on_change(cx.listener(|this, i: &usize, _, cx| {
-                this.provider_ix = *i;
-                // Fall back to song search when the provider cannot do the current kind.
-                let eng = engine(cx);
-                if let Some(p) = eng.registry.get(&this.provider())
-                    && !p.descriptor().capabilities.supports_lookup(this.kind)
-                {
-                    this.kind = SearchKind::Song;
-                }
-                cx.notify();
-            }));
-        for p in &self.providers {
-            providers = providers.item(provider_name(p, cx), true);
-        }
+        // MD3 segmented buttons hold up to five segments; more providers go into a dropdown.
+        let providers: AnyElement = if self.providers.len() > 4 {
+            div()
+                .flex_none()
+                .w(px(180.))
+                .child(Select::new(&self.provider_sel))
+                .into_any_element()
+        } else {
+            let mut seg = Segmented::new("providers")
+                .selected(self.provider_ix)
+                .on_change(
+                    cx.listener(|this, i: &usize, window, cx| this.set_provider(*i, window, cx)),
+                );
+            for p in &self.providers {
+                seg = seg.item(provider_name(p, cx), true);
+            }
+            seg.into_any_element()
+        };
         let mut kinds = Segmented::new("kinds")
             .selected(self.kind.legacy_value() as usize)
             .on_change(cx.listener(|this, i: &usize, _, cx| {

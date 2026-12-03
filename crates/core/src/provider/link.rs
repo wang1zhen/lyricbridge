@@ -80,7 +80,13 @@ pub fn resolve_input_offline(
     {
         let extracted: String = rewritten[index + keyword.len()..]
             .chars()
-            .take_while(|c| c.is_alphanumeric())
+            .take_while(|c| {
+                if desc.link.id_rule == crate::provider::IdRule::Token {
+                    crate::provider::IdRule::token_char(*c)
+                } else {
+                    c.is_alphanumeric()
+                }
+            })
             .collect();
         let numeric_only = desc.link.id_rule == crate::provider::IdRule::Numeric;
         if extracted.is_empty() || (numeric_only && !extracted.chars().all(char::is_numeric)) {

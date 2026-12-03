@@ -1,14 +1,25 @@
 # LyricBridge
 
-获取网易云音乐、QQ 音乐、汽水音乐的歌词，支持预览、编辑、翻译、格式转换和批量保存。图形界面基于 Rust + [GPUI](https://gpui.rs)，采用 Material Design 3；同时提供完整的命令行。
+获取网易云音乐、QQ 音乐、酷狗音乐、酷我音乐、咪咕音乐、汽水音乐、LRCLIB、YouTube Music 的歌词，支持预览、编辑、翻译、格式转换和批量保存。图形界面基于 Rust + [GPUI](https://gpui.rs)，采用 Material Design 3；同时提供完整的命令行。
 
-Fetch lyrics from NetEase Cloud Music, QQ Music and Soda Music; preview, edit, translate, convert and save them in bulk. A Material Design 3 desktop app built with Rust and GPUI, plus a full command line.
+Fetch lyrics from NetEase Cloud Music, QQ Music, Kugou, Kuwo, Migu, Soda Music, LRCLIB and YouTube Music; preview, edit, translate, convert and save them in bulk. A Material Design 3 desktop app built with Rust and GPUI, plus a full command line.
 
 LyricBridge 是 [163MusicLyrics](https://github.com/jitwxs/163MusicLyrics) 的 Rust 重写版。This is a Rust rewrite of 163MusicLyrics.
 
 ## 功能 Features
 
-- **三个平台 / three sources**: NetEase, QQ Music, Soda Music — song, album and playlist by id or link (a pasted link picks its source; share short links are followed), keyword search with aggregated search across sources.
+- **八个来源 / eight sources** — a pasted link picks its source, share short links are followed, and keyword search can run across every source at once:
+
+  | 来源 Source | 搜索 Search | 按 ID / 链接 By id or link | 歌词 Lyrics | 账号 Account |
+  |---|---|---|---|---|
+  | 网易云音乐 NetEase | 单曲 / 专辑 / 歌单 | 单曲 / 专辑 / 歌单 | 逐行 + 译文 + 音译；逐字 YRC | Cookie（搜索需要） |
+  | QQ 音乐 | 单曲 / 专辑 / 歌单 | 单曲 / 专辑 / 歌单 | 逐行 + 译文 + 音译；逐字 QRC | Cookie（搜索需要） |
+  | 酷狗音乐 Kugou | 单曲 / 专辑 / 歌单 | 单曲 / 专辑 / 歌单 | 逐字 KRC + 译文 + 罗马音 | — |
+  | 酷我音乐 Kuwo | 单曲 | 单曲 / 专辑 / 歌单 | 逐行 | — |
+  | 咪咕音乐 Migu | 单曲 | 单曲 | 逐行 + 译文；逐字 MRC | — |
+  | 汽水音乐 Soda | 单曲 | 单曲 / 专辑 / 歌单 | 逐字 KRC + 译文 | — |
+  | LRCLIB | 单曲 | 单曲 | 逐行 LRC 或纯文本 | — |
+  | YouTube Music | 单曲 | 单曲 | 纯文本 | — |
 - **歌词处理 / lyric engine**: original, translation, transliteration, pinyin, machine-translated Chinese / English (Baidu, Caiyun); stagger, isolated or merged layouts; word-by-word lyrics (standard and A2 enhanced LRC); Simplified / Traditional conversion; custom LRC and SRT timestamp formats; translation alignment with tolerance.
 - **保存 / saving**: file name templates (`${name} - ${singer}`, `$fillLength(...)`), UTF-8 / UTF-8 BOM / UTF-16 / UTF-32, LF / CRLF, conflict handling, cover and audio downloads.
 - **下载管理 / download manager**: every song searched, restored from the cache at startup (including the cache of the original app), filtering and bulk saving.
@@ -87,7 +98,7 @@ Development aid: `cargo run -p lyricbridge-gui --example screenshots --features 
 | crate | role |
 |---|---|
 | `lyricbridge-core` | lyric engine, provider trait, settings, caches, saving, local music, translation, i18n |
-| `lyricbridge-providers` | NetEase (weapi), QQ Music (QRC triple DES), Soda Music; future provider skeletons |
+| `lyricbridge-providers` | NetEase (weapi), QQ Music (QRC triple DES), Kugou (KRC), Kuwo, Migu (MRC XXTEA), Soda Music, LRCLIB, YouTube Music (InnerTube); Spotify / Apple Music skeletons |
 | `lyricbridge-cli` | command line |
 | `lyricbridge-gui` | GPUI application with a Material Design 3 component library |
 | `lyricbridge` | the binary: GUI without arguments, command line with a command |

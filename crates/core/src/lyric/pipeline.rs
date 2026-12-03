@@ -57,7 +57,8 @@ impl Default for RenderOptions {
             kinds: vec![LyricKind::Origin, LyricKind::OriginTrans],
             ignore_empty: true,
             lost_rule: TransLostRule::Ignore,
-            match_tolerance_ms: 0,
+            // Sources such as QQ Music time translations a few dozen ms off the original line.
+            match_tolerance_ms: 300,
             chinese: ChineseConvert::Keep,
         }
     }
@@ -488,11 +489,19 @@ pub async fn render(
             .collect();
     }
 
+    // Untimed lyrics (plain text from some sources) are printed without `[00:00.000]` on every line.
+    let untimed = !lyrics.original.trim().is_empty() && !TIMESTAMP_RE.is_match(&lyrics.original);
+
     Ok(lists
         .iter()
         .map(|list| {
             let text = match opts.format {
                 OutputFormat::Srt => lrc_to_srt(list, &format, opts.dot, lyrics.duration_ms),
+                OutputFormat::Lrc if untimed => list
+                    .iter()
+                    .map(|l| l.content.trim().to_owned())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
                 OutputFormat::Lrc => list
                     .iter()
                     .map(|l| {
@@ -793,6 +802,42 @@ mod tests {
         assert!(text.starts_with("[00:01.000]"), "{text}");
         assert!(!text.contains("我们"), "{text}");
         assert!(text.contains("chàng gē"), "{text}");
+    }
+
+    #[test]
+    fn default_tolerance_pairs_slightly_offset_translations() {
+        let l = lyrics(
+            "[00:24.388]砂の上に刻んだ言葉\n[00:29.363]君の後ろ姿",
+            "[00:24.330]刻写在沙滩上的文字\n[00:29.380]以及你的背影",
+        );
+        let o = RenderOptions {
+            layout: LyricLayout::Merge,
+            merge_separator: " / ".into(),
+            ..opts()
+        };
+        assert_eq!(
+            single(render_offline(&l, &o)),
+            "[00:24.388]砂の上に刻んだ言葉 / 刻写在沙滩上的文字\n[00:29.363]君の後ろ姿 / 以及你的背影"
+        );
+    }
+
+    #[test]
+    fn plain_lyrics_have_no_zero_timestamps() {
+        let o = RenderOptions {
+            kinds: vec![LyricKind::Origin],
+            ..opts()
+        };
+        assert_eq!(
+            single(render_offline(
+                &lyrics("Look at the stars\nLook how they shine", ""),
+                &o
+            )),
+            "Look at the stars\nLook how they shine"
+        );
+        assert_eq!(
+            single(render_offline(&lyrics("[00:00.000]纯音乐", ""), &o)),
+            "[00:00.000]纯音乐"
+        );
     }
 
     #[test]

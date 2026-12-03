@@ -38,7 +38,11 @@
     "Common.Close": "关闭",
     "Provider.Spotify": "Spotify",
     "Provider.AppleMusic": "Apple Music",
-    "Provider.YouTubeMusic": "YouTube Music"
+    "Provider.YouTubeMusic": "YouTube Music",
+    "Provider.Kugou": "酷狗音乐",
+    "Provider.Kuwo": "酷我音乐",
+    "Provider.Migu": "咪咕音乐",
+    "Provider.Lrclib": "LRCLIB"
   },
   "zh-TW": {
     "Update.NewVersion": "發現新版本",
@@ -79,7 +83,11 @@
     "Common.Close": "關閉",
     "Provider.Spotify": "Spotify",
     "Provider.AppleMusic": "Apple Music",
-    "Provider.YouTubeMusic": "YouTube Music"
+    "Provider.YouTubeMusic": "YouTube Music",
+    "Provider.Kugou": "酷狗音樂",
+    "Provider.Kuwo": "酷我音樂",
+    "Provider.Migu": "咪咕音樂",
+    "Provider.Lrclib": "LRCLIB"
   },
   "en-US": {
     "Update.NewVersion": "New version available",
@@ -120,6 +128,10 @@
     "Common.Close": "Close",
     "Provider.Spotify": "Spotify",
     "Provider.AppleMusic": "Apple Music",
-    "Provider.YouTubeMusic": "YouTube Music"
+    "Provider.YouTubeMusic": "YouTube Music",
+    "Provider.Kugou": "Kugou",
+    "Provider.Kuwo": "Kuwo",
+    "Provider.Migu": "Migu",
+    "Provider.Lrclib": "LRCLIB"
   }
 }

@@ -6,8 +6,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::prelude::*;
-use gpui::{AnyElement, App, Context, Entity, Subscription, Window, div, px, uniform_list};
+use gpui::{
+    AnyElement, App, Context, Entity, SharedString, Subscription, Window, div, px, uniform_list,
+};
 use gpui_component::input::{Editor, EditorState, Input, InputEvent, InputState};
+use gpui_component::select::{Select, SelectEvent};
 use lyricbridge_core::Error;
 use lyricbridge_core::i18n::{error_message, t, tf};
 use lyricbridge_core::local::{
@@ -19,7 +22,7 @@ use crate::app::Shell;
 use crate::md::*;
 use crate::pages::page_header;
 use crate::runtime::{engine, io};
-use crate::widgets::{self, fmt_duration, provider_name};
+use crate::widgets::{self, Choice, fmt_duration, provider_name};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum State {
@@ -84,6 +87,8 @@ pub struct LocalPage {
     beside: bool,
     overwrite: bool,
     provider_ix: usize,
+    provider_labels: Vec<SharedString>,
+    provider_sel: Entity<Choice>,
     providers: Vec<ProviderId>,
     items: Vec<Item>,
     selected: Option<usize>,
@@ -107,7 +112,13 @@ impl LocalPage {
         let output = widgets::text_input(t("LocalScan.OutputFolder"), "", window, cx);
         let keyword = widgets::text_input(t("LocalScan.Keyword"), "", window, cx);
         let preview = widgets::lyric_editor(md(cx).c.outline, window, cx);
-        let subs = vec![cx.subscribe_in(
+        let provider_ix = providers.iter().position(|p| *p == current).unwrap_or(0);
+        let provider_labels: Vec<SharedString> = providers
+            .iter()
+            .map(|p| provider_name(p, cx).into())
+            .collect();
+        let provider_sel = widgets::choice(provider_labels.clone(), provider_ix, window, cx);
+        let mut subs = vec![cx.subscribe_in(
             &keyword,
             window,
             |this, input, ev: &InputEvent, window, cx| match ev {
@@ -120,6 +131,19 @@ impl LocalPage {
                 _ => {}
             },
         )];
+        subs.push(cx.subscribe_in(
+            &provider_sel,
+            window,
+            |this, _, ev: &SelectEvent<Vec<SharedString>>, _, cx| {
+                if let SelectEvent::Confirm(Some(_)) = ev
+                    && let Some(i) =
+                        widgets::choice_index(&this.provider_sel, &this.provider_labels, cx)
+                {
+                    this.provider_ix = i;
+                    cx.notify();
+                }
+            },
+        ));
         Self {
             shell,
             folder,
@@ -131,7 +155,9 @@ impl LocalPage {
             id_mode: false,
             beside: true,
             overwrite: false,
-            provider_ix: providers.iter().position(|p| *p == current).unwrap_or(0),
+            provider_ix,
+            provider_labels,
+            provider_sel,
             providers,
             items: Vec::new(),
             selected: None,
@@ -488,15 +514,24 @@ impl LocalPage {
     // ----- rendering ---------------------------------------------------------------------------------------
 
     fn render_options(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut providers = Segmented::new("local-providers")
-            .selected(self.provider_ix)
-            .on_change(cx.listener(|this, i: &usize, _, cx| {
-                this.provider_ix = *i;
-                cx.notify();
-            }));
-        for p in &self.providers {
-            providers = providers.item(provider_name(p, cx), true);
-        }
+        let providers: AnyElement = if self.providers.len() > 4 {
+            div()
+                .flex_none()
+                .w(px(180.))
+                .child(Select::new(&self.provider_sel))
+                .into_any_element()
+        } else {
+            let mut seg = Segmented::new("local-providers")
+                .selected(self.provider_ix)
+                .on_change(cx.listener(|this, i: &usize, _, cx| {
+                    this.provider_ix = *i;
+                    cx.notify();
+                }));
+            for p in &self.providers {
+                seg = seg.item(provider_name(p, cx), true);
+            }
+            seg.into_any_element()
+        };
         let check = |id: &'static str,
                      label: &str,
                      value: bool,

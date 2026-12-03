@@ -106,8 +106,46 @@ impl NetEase {
                 tokio::time::sleep(Duration::from_millis(500)).await;
             }
         }
+        // Signed out, v3 answers 404 for some songs (often older Japanese releases) that the legacy
+        // endpoint still describes.
+        let missing: Vec<&String> = ids
+            .iter()
+            .filter(|id| !out.iter().any(|s| s.s("id") == **id))
+            .collect();
+        for batch in missing.chunks(100) {
+            let list = batch
+                .iter()
+                .map(|s| s.as_str())
+                .collect::<Vec<_>>()
+                .join(",");
+            let resp = cx
+                .http
+                .get("https://music.163.com/api/song/detail/")
+                .header("Referer", REFERER)
+                .header("User-Agent", USER_AGENT)
+                .query(&[("ids", format!("[{list}]"))])
+                .send()
+                .await;
+            let Ok(resp) = resp else { continue };
+            if let Ok(v) = parse_json(&text(resp).await?) {
+                out.extend(v.arr("songs").iter().map(from_legacy_detail));
+            }
+        }
         Ok(out)
     }
+}
+
+/// Renames the fields of a legacy `/api/song/detail` song to their v3 names (`ar`, `al`, `dt`).
+fn from_legacy_detail(v: &Value) -> Value {
+    let mut v = v.clone();
+    if let Some(o) = v.as_object_mut() {
+        for (old, new) in [("artists", "ar"), ("album", "al"), ("duration", "dt")] {
+            if let Some(x) = o.remove(old) {
+                o.insert(new.to_owned(), x);
+            }
+        }
+    }
+    v
 }
 
 fn to_song(v: &Value, display_id: &str) -> Song {
@@ -175,6 +213,28 @@ pub fn parse_search(result: &Value, kind: SearchKind) -> Vec<SearchItem> {
     }
 }
 
+/// The `result` of a cloud search response, decoded when the service encrypted it for overseas users.
+fn search_result(resp: &Value) -> Result<Value> {
+    let code = resp.s("code");
+    if code == "50000005" {
+        return Err(Error::NeedLogin);
+    }
+    let Some(result) = resp.get_ci("result").filter(|_| code == "200") else {
+        return Err(Error::SongNotExist);
+    };
+    if resp.b("abroad") {
+        let raw = result
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| result.to_string());
+        let decoded = decode_abroad(&raw)
+            .ok_or_else(|| Error::api("cannot decode the overseas search result"))?;
+        parse_json(&decoded)
+    } else {
+        Ok(result.clone())
+    }
+}
+
 fn decode_html(s: &str) -> String {
     html_escape::decode_html_entities(s).into_owned()
 }
@@ -196,30 +256,29 @@ impl MusicProvider for NetEase {
             SearchKind::Album => "10",
             SearchKind::Playlist => "1000",
         };
-        let resp = self
-            .weapi(
-                cx,
-                "https://music.163.com/weapi/cloudsearch/get/web",
-                json!({ "csrf_token": "", "s": keyword, "type": ty, "limit": "20", "offset": "0" }),
-            )
-            .await?;
-        let code = resp.s("code");
-        if code == "50000005" {
-            return Err(Error::NeedLogin);
-        }
-        let Some(result) = resp.get_ci("result").filter(|_| code == "200") else {
-            return Err(Error::SongNotExist);
-        };
-        let result = if resp.b("abroad") {
-            let raw = result
-                .as_str()
-                .map(str::to_owned)
-                .unwrap_or_else(|| result.to_string());
-            let decoded = decode_abroad(&raw)
-                .ok_or_else(|| Error::api("cannot decode the overseas search result"))?;
-            parse_json(&decoded)?
-        } else {
-            result.clone()
+        // The plain PC endpoint answers without signing in; the web (weapi) one now asks for a login.
+        let form = [
+            ("s", keyword.to_owned()),
+            ("type", ty.to_owned()),
+            ("limit", "20".to_owned()),
+            ("offset", "0".to_owned()),
+        ];
+        let result = match self
+            .post_form(cx, "https://music.163.com/api/cloudsearch/pc", &form)
+            .await
+            .and_then(|r| search_result(&r))
+        {
+            Ok(v) => v,
+            Err(_) => {
+                let resp = self
+                    .weapi(
+                        cx,
+                        "https://music.163.com/weapi/cloudsearch/get/web",
+                        json!({ "csrf_token": "", "s": keyword, "type": ty, "limit": "20", "offset": "0" }),
+                    )
+                    .await?;
+                search_result(&resp)?
+            }
         };
         Ok(SearchResults {
             provider: ProviderId::NETEASE,
