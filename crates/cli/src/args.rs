@@ -13,7 +13,7 @@ fn parse<T: std::str::FromStr<Err = String>>(s: &str) -> Result<T, String> {
 #[command(
     name = "lyricbridge",
     version,
-    about = "Fetch lyrics from NetEase Cloud Music, QQ Music and Soda Music — 获取网易云、QQ 音乐、汽水音乐的歌词",
+    about = "Fetch lyrics from online music services — 获取在线音乐平台的歌词",
     long_about = None,
     after_help = "Run without a command to open the graphical interface (when built with the `gui` feature).\n\
                   Examples:\n  \
@@ -322,11 +322,6 @@ pub enum ConfigCommand {
     Get { key: String },
     /// Change one setting, such as `lyrics.layout merge` or `lyrics.kinds origin,trans`.
     Set { key: String, value: String },
-    /// Import the settings of the original MusicLyricApp.
-    ImportLegacy {
-        /// Path of MusicLyricAppSetting.json (detected by default).
-        path: Option<PathBuf>,
-    },
     /// Restore the default settings (credentials are kept).
     Reset,
 }

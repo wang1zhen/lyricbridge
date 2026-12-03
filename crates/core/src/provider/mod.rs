@@ -42,26 +42,6 @@ impl ProviderId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
-
-    /// `SearchSourceEnum` value of the original application.
-    pub fn from_legacy(v: i64) -> Option<Self> {
-        match v {
-            0 => Some(Self::NETEASE),
-            1 => Some(Self::QQ),
-            2 => Some(Self::SODA),
-            _ => None,
-        }
-    }
-
-    /// `SearchSourceEnum` name of the original application (used in old cache file names).
-    pub fn from_legacy_name(name: &str) -> Option<Self> {
-        match name {
-            "NET_EASE_MUSIC" | "网易云" | "NetEase Music" => Some(Self::NETEASE),
-            "QQ_MUSIC" | "QQ音乐" | "QQ Music" => Some(Self::QQ),
-            "SODA_MUSIC" => Some(Self::SODA),
-            _ => None,
-        }
-    }
 }
 
 impl fmt::Debug for ProviderId {

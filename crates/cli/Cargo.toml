@@ -8,6 +8,11 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[[bin]]
+name = "lyricbridge-cli"
+path = "src/bin/lyricbridge-cli.rs"
+doc = false
+
 [dependencies]
 lyricbridge-core.workspace = true
 lyricbridge-providers.workspace = true

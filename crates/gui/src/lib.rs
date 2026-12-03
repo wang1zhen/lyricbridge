@@ -65,27 +65,17 @@ pub fn run(options: Options) {
         .map(AppPaths::in_dir)
         .unwrap_or_else(AppPaths::detect);
     let loaded = match settings::load_or_init(&paths) {
-        Ok(l) => l,
+        Ok(s) => s,
         Err(e) => {
             eprintln!("{e}; using default settings");
-            settings::LoadedSettings {
-                settings: Default::default(),
-                imported_from: None,
-            }
+            let mut s = settings::Settings::default();
+            s.sanitize();
+            s
         }
     };
-    let _guard = init_logging(&paths, loaded.settings.general.enable_file_logging);
-    i18n::set_language(
-        options
-            .lang
-            .as_deref()
-            .unwrap_or(&loaded.settings.general.language),
-    );
-    let engine = match Engine::new(
-        lyricbridge_providers::default_registry(),
-        paths,
-        loaded.settings,
-    ) {
+    let _guard = init_logging(&paths, loaded.general.enable_file_logging);
+    i18n::set_language(options.lang.as_deref().unwrap_or(&loaded.general.language));
+    let engine = match Engine::new(lyricbridge_providers::default_registry(), paths, loaded) {
         Ok(e) => e,
         Err(e) => {
             eprintln!("cannot start: {e}");
@@ -112,7 +102,7 @@ pub fn run(options: Options) {
             md::MdTheme::new(&s.general.seed_color, dark).install(cx);
             app::bind_keys(cx);
 
-            let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
+            let bounds = Bounds::centered(None, size(px(1200.), px(640.)), cx);
             let opened = cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),

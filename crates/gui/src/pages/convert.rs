@@ -199,11 +199,7 @@ impl Render for ConvertPage {
             .flex_col()
             .gap(px(16.))
             .p(px(24.))
-            .child(page_header(
-                t("Nav.Convert"),
-                Some(t("Convert.Description").into()),
-                cx,
-            ))
+            .child(page_header(t("Nav.Convert"), None, cx))
             .child(
                 div()
                     .flex()

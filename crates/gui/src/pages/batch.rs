@@ -455,10 +455,7 @@ impl Render for BatchPage {
                     .flex()
                     .items_end()
                     .gap(px(16.))
-                    .child(
-                        page_header(t("Nav.Batch"), Some(t("Batch.Description").into()), cx)
-                            .flex_1(),
-                    )
+                    .child(page_header(t("Nav.Batch"), None, cx).flex_1())
                     .when(!query.is_empty(), |d| {
                         d.child(badge(
                             format!("{}: {}", t("Batch.InputSource"), query),

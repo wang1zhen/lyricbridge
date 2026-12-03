@@ -1,22 +1,18 @@
-//! Application settings: a TOML file, with a one-time import of the original application's JSON settings.
+//! Application settings, stored as a TOML file.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use crate::error::{Error, Result};
 use crate::lyric::{DEFAULT_LRC_FORMAT, DEFAULT_SRT_FORMAT, RenderOptions};
 use crate::model::*;
-use crate::provider::{CRED_COOKIE, CRED_DEVICE_ID, Credentials, ProviderId};
+use crate::provider::{Credentials, ProviderId};
 
 /// Environment variable that makes the app portable: config, cache and logs go under this directory.
 pub const DATA_DIR_ENV: &str = "LYRICBRIDGE_DATA_DIR";
-/// Data directory variable of the original application.
-pub const LEGACY_DATA_DIR_ENV: &str = "MUSICLYRICAPP_DATA_DIR";
 pub const CONFIG_FILE_NAME: &str = "config.toml";
-pub const LEGACY_CONFIG_FILE_NAME: &str = "MusicLyricAppSetting.json";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -105,7 +101,7 @@ impl Default for LyricSettings {
             kinds: r.kinds,
             layout: r.layout,
             merge_separator: r.merge_separator,
-            format: r.format,
+            format: OutputFormat::Srt,
             lrc_timestamp_format: DEFAULT_LRC_FORMAT.into(),
             srt_timestamp_format: DEFAULT_SRT_FORMAT.into(),
             dot: r.dot,
@@ -132,7 +128,7 @@ pub struct OutputSettings {
     pub conflict: FileConflict,
     /// Suffix for [`FileConflict::AppendNumber`]; `{n}` is the number.
     pub conflict_suffix: String,
-    /// Remembered output folder.
+    /// Output folder; the user's Downloads folder by default.
     pub folder: String,
     /// Also download the cover and the audio when saving.
     pub download_cover_and_audio: bool,
@@ -150,7 +146,7 @@ impl Default for OutputSettings {
             singer_limit: -1,
             conflict: FileConflict::Overwrite,
             conflict_suffix: " ({n})".into(),
-            folder: String::new(),
+            folder: default_output_folder(),
             download_cover_and_audio: false,
             skip_pure_music: true,
         }
@@ -265,6 +261,9 @@ impl Settings {
         if self.output.conflict_suffix.is_empty() {
             self.output.conflict_suffix = " ({n})".into();
         }
+        if self.output.folder.trim().is_empty() {
+            self.output.folder = default_output_folder();
+        }
         if self.network.proxy_port == 0 {
             self.network.proxy_port = 80;
         }
@@ -322,63 +321,30 @@ impl AppPaths {
     }
 }
 
-/// Data directory of the original application (`$MUSICLYRICAPP_DATA_DIR` or `<ApplicationData>/MusicLyricApp`).
-pub fn legacy_data_dir() -> Option<PathBuf> {
-    if let Some(v) = std::env::var_os(LEGACY_DATA_DIR_ENV).filter(|v| !v.is_empty()) {
-        return Some(PathBuf::from(v));
-    }
-    // .NET's ApplicationData is %APPDATA% on Windows and $XDG_CONFIG_HOME (or ~/.config) elsewhere.
-    let base = if cfg!(windows) {
-        directories::BaseDirs::new().map(|b| b.config_dir().to_path_buf())
-    } else {
-        std::env::var_os("XDG_CONFIG_HOME")
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| directories::BaseDirs::new().map(|b| b.home_dir().join(".config")))
-    };
-    base.map(|b| b.join("MusicLyricApp"))
+/// The user's Downloads folder (or the home folder), where lyrics are saved by default.
+pub fn default_output_folder() -> String {
+    directories::UserDirs::new()
+        .and_then(|u| {
+            u.download_dir()
+                .map(Path::to_path_buf)
+                .or_else(|| Some(u.home_dir().join("Downloads")))
+        })
+        .map(|p| p.display().to_string())
+        .unwrap_or_default()
 }
 
-/// Result of loading settings.
-#[derive(Debug)]
-pub struct LoadedSettings {
-    pub settings: Settings,
-    /// Path of the original application's settings, when they were imported on this load.
-    pub imported_from: Option<PathBuf>,
-}
-
-/// Loads `config.toml`; on first start imports the original application's settings when they exist.
-pub fn load_or_init(paths: &AppPaths) -> Result<LoadedSettings> {
-    if paths.config_file.exists() {
-        let text = std::fs::read_to_string(&paths.config_file)?;
-        let mut settings: Settings = toml::from_str(&text)
-            .map_err(|e| Error::Config(format!("{}: {e}", paths.config_file.display())))?;
+/// Loads `config.toml`, or the default settings when it does not exist yet.
+pub fn load_or_init(paths: &AppPaths) -> Result<Settings> {
+    if !paths.config_file.exists() {
+        let mut settings = Settings::default();
         settings.sanitize();
-        return Ok(LoadedSettings {
-            settings,
-            imported_from: None,
-        });
+        return Ok(settings);
     }
-
-    if let Some(legacy) = legacy_data_dir().map(|d| d.join(LEGACY_CONFIG_FILE_NAME))
-        && legacy.is_file()
-    {
-        match import_legacy_file(&legacy) {
-            Ok(settings) => {
-                save(paths, &settings)?;
-                return Ok(LoadedSettings {
-                    settings,
-                    imported_from: Some(legacy),
-                });
-            }
-            Err(e) => tracing::warn!("could not import {}: {e}", legacy.display()),
-        }
-    }
-
-    Ok(LoadedSettings {
-        settings: Settings::default(),
-        imported_from: None,
-    })
+    let text = std::fs::read_to_string(&paths.config_file)?;
+    let mut settings: Settings = toml::from_str(&text)
+        .map_err(|e| Error::Config(format!("{}: {e}", paths.config_file.display())))?;
+    settings.sanitize();
+    Ok(settings)
 }
 
 /// Writes `config.toml` atomically.
@@ -388,148 +354,10 @@ pub fn save(paths: &AppPaths, settings: &Settings) -> Result<()> {
     crate::storage::write_atomic(&paths.config_file, text.as_bytes())
 }
 
-/// Reads the original application's `MusicLyricAppSetting.json`.
-pub fn import_legacy_file(path: &Path) -> Result<Settings> {
-    let bytes = std::fs::read(path)?;
-    let text = String::from_utf8_lossy(&bytes);
-    import_legacy_json(text.trim_start_matches('\u{feff}'))
-}
-
-/// Converts the original application's settings JSON (PascalCase keys, enums as integers).
-pub fn import_legacy_json(text: &str) -> Result<Settings> {
-    let root: Value = serde_json::from_str(text)?;
-    let empty = Value::Object(Default::default());
-    let config = root.get("Config").unwrap_or(&empty);
-    let param = root.get("Param").unwrap_or(&empty);
-    let trans = config.get("TransConfig").unwrap_or(&empty);
-
-    let s = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);
-    let b = |v: &Value, k: &str| v.get(k).and_then(Value::as_bool);
-    let i = |v: &Value, k: &str| v.get(k).and_then(Value::as_i64);
-
-    let mut out = Settings::default();
-    macro_rules! set {
-        ($target:expr, $val:expr) => {
-            if let Some(v) = $val {
-                $target = v;
-            }
-        };
-    }
-    macro_rules! set_enum {
-        ($target:expr, $ty:ty, $v:expr, $k:expr) => {
-            if let Some(v) = i($v, $k).and_then(<$ty>::from_legacy) {
-                $target = v;
-            }
-        };
-    }
-
-    set!(out.general.language, s(config, "Language"));
-    set_enum!(out.general.theme, ThemeMode, config, "ThemeMode");
-    set!(
-        out.general.aggregated_search,
-        b(config, "AggregatedBlurSearch")
-    );
-    set!(
-        out.general.auto_read_clipboard,
-        b(config, "AutoReadClipboard")
-    );
-    set!(out.general.auto_check_update, b(config, "AutoCheckUpdate"));
-    set!(
-        out.general.confirm_before_exit,
-        b(config, "ConfirmBeforeExit")
-    );
-    set!(
-        out.general.enable_file_logging,
-        b(config, "EnableFileLogging")
-    );
-
-    if let Some(p) = i(param, "SearchSource").and_then(ProviderId::from_legacy) {
-        out.search.provider = p;
-    }
-    set_enum!(out.search.kind, SearchKind, param, "SearchType");
-
-    let l = &mut out.lyrics;
-    set!(l.lrc_timestamp_format, s(config, "LrcTimestampFormat"));
-    set!(l.srt_timestamp_format, s(config, "SrtTimestampFormat"));
-    set_enum!(l.verbatim, VerbatimMode, config, "VerbatimLyricMode");
-    set!(l.ignore_empty, b(config, "IgnoreEmptyLyric"));
-    set_enum!(l.dot, DotType, config, "DotType");
-    set_enum!(l.chinese, ChineseConvert, config, "ChineseProcessRule");
-    set!(l.separate_isolated, b(config, "SeparateFileForIsolated"));
-    if let Some(types) = s(config, "OutputLyricTypes") {
-        l.kinds = types
-            .split(',')
-            .filter_map(|t| t.trim().parse::<i64>().ok())
-            .filter_map(LyricKind::from_legacy)
-            .collect();
-    }
-    set_enum!(l.lost_rule, TransLostRule, trans, "LostRule");
-    // 0 was the original default; keep LyricBridge's default (300 ms) unless a tolerance was chosen.
-    if let Some(v) = i(trans, "MatchPrecisionDeviation").filter(|v| *v > 0) {
-        l.match_tolerance_ms = v;
-    }
-    set_enum!(l.layout, LyricLayout, param, "ShowLrcType");
-    set!(l.merge_separator, s(param, "LrcMergeSeparator"));
-    set_enum!(l.format, OutputFormat, param, "OutputFileFormat");
-
-    let o = &mut out.output;
-    set_enum!(o.encoding, OutputEncoding, param, "Encoding");
-    set!(o.file_name_template, s(config, "OutputFileNameFormat"));
-    set!(o.singer_separator, s(config, "SingerSeparator"));
-    if let Some(v) = i(config, "SingerCountLimit") {
-        o.singer_limit = v.clamp(-1, i32::MAX as i64) as i32;
-    }
-    set_enum!(o.conflict, FileConflict, config, "FileConflictStrategy");
-    set!(o.conflict_suffix, s(config, "FileConflictSuffixPattern"));
-    set!(o.folder, s(config, "LastSaveFolderPath"));
-    set!(
-        o.download_cover_and_audio,
-        b(config, "DownloadCoverAndSongLinkOnSave")
-    );
-    set!(o.skip_pure_music, b(config, "IgnorePureMusicInSave"));
-
-    set!(out.cache.folder, s(config, "SearchCacheFolderPath"));
-    if let Some(v) = i(config, "SearchCacheMaxSizeMb") {
-        out.cache.max_size_mb = v.clamp(1, 2048) as u32;
-    }
-    if let Some(v) = i(config, "SearchCacheStartupLoadLimit") {
-        out.cache.startup_load_limit = v.clamp(0, 5000) as u32;
-    }
-
-    set_enum!(
-        out.network.proxy_mode,
-        ProxyMode,
-        config,
-        "NetworkProxyMode"
-    );
-    set!(out.network.proxy_host, s(config, "ProxyHost"));
-    if let Some(v) = i(config, "ProxyPort") {
-        out.network.proxy_port = u16::try_from(v).unwrap_or(80);
-    }
-    set!(out.network.proxy_username, s(config, "ProxyUsername"));
-    set!(out.network.proxy_password, s(config, "ProxyPassword"));
-
-    set!(out.translate.baidu_app_id, s(trans, "BaiduTranslateAppId"));
-    set!(out.translate.baidu_secret, s(trans, "BaiduTranslateSecret"));
-    set!(out.translate.caiyun_token, s(trans, "CaiYunToken"));
-
-    if let Some(c) = s(config, "NetEaseCookie") {
-        out.set_credential(&ProviderId::NETEASE, CRED_COOKIE, c);
-    }
-    if let Some(c) = s(config, "QQMusicCookie") {
-        out.set_credential(&ProviderId::QQ, CRED_COOKIE, c);
-    }
-    if let Some(d) = s(config, "SodaMusicDeviceId") {
-        out.set_credential(&ProviderId::SODA, CRED_DEVICE_ID, d);
-    }
-
-    out.sanitize();
-    Ok(out)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::provider::CRED_COOKIE;
 
     #[test]
     fn toml_round_trip_and_partial_files_keep_defaults() {
@@ -546,52 +374,6 @@ mod tests {
     }
 
     #[test]
-    fn imports_legacy_settings() {
-        let json = r#"{"Config":{"Language":"en-US","LrcTimestampFormat":"[mm:ss.SS]","VerbatimLyricMode":2,
-            "OutputLyricTypes":"1,0,5","NetEaseCookie":"MUSIC_U=abc","SodaMusicDeviceId":"7123",
-            "TransConfig":{"LostRule":2,"MatchPrecisionDeviation":30,"CaiYunToken":"tok"},
-            "FileConflictStrategy":1,"SearchCacheMaxSizeMb":99999},
-            "Param":{"SearchSource":1,"SearchType":2,"ShowLrcType":2,"LrcMergeSeparator":" | ","OutputFileFormat":1,"Encoding":3}}"#;
-        let s = import_legacy_json(json).unwrap();
-        assert_eq!(s.general.language, "en-US");
-        assert_eq!(s.lyrics.lrc_timestamp_format, "[mm:ss.SS]");
-        assert_eq!(s.lyrics.verbatim, VerbatimMode::A2);
-        assert_eq!(
-            s.lyrics.kinds,
-            vec![LyricKind::OriginTrans, LyricKind::Origin, LyricKind::Pinyin]
-        );
-        assert_eq!(s.lyrics.lost_rule, TransLostRule::FillOrigin);
-        assert_eq!(s.lyrics.match_tolerance_ms, 30);
-        let zero =
-            import_legacy_json(r#"{"Config":{"TransConfig":{"MatchPrecisionDeviation":0}}}"#)
-                .unwrap();
-        assert_eq!(
-            zero.lyrics.match_tolerance_ms, 300,
-            "the original default 0 maps to the new default"
-        );
-        assert_eq!(s.lyrics.layout, LyricLayout::Merge);
-        assert_eq!(s.lyrics.format, OutputFormat::Srt);
-        assert_eq!(s.output.encoding, OutputEncoding::Utf16);
-        assert_eq!(s.output.conflict, FileConflict::AppendNumber);
-        assert_eq!(s.cache.max_size_mb, 2048);
-        assert_eq!(s.search.provider, ProviderId::QQ);
-        assert_eq!(s.search.kind, SearchKind::Playlist);
-        assert_eq!(s.translate.caiyun_token, "tok");
-        assert_eq!(
-            s.credentials(&ProviderId::NETEASE)
-                .get(CRED_COOKIE)
-                .unwrap(),
-            "MUSIC_U=abc"
-        );
-        assert_eq!(
-            s.credentials(&ProviderId::SODA)
-                .get(CRED_DEVICE_ID)
-                .unwrap(),
-            "7123"
-        );
-    }
-
-    #[test]
     fn load_and_save() {
         let dir = tempfile::tempdir().unwrap();
         let paths = AppPaths::in_dir(dir.path());
@@ -599,7 +381,8 @@ mod tests {
         s.general.theme = ThemeMode::Dark;
         save(&paths, &s).unwrap();
         let loaded = load_or_init(&paths).unwrap();
-        assert_eq!(loaded.settings.general.theme, ThemeMode::Dark);
-        assert!(loaded.imported_from.is_none());
+        assert_eq!(loaded.general.theme, ThemeMode::Dark);
+        assert_eq!(loaded.lyrics.format, OutputFormat::Srt);
+        assert!(!loaded.output.folder.is_empty(), "defaults to Downloads");
     }
 }

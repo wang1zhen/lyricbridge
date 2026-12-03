@@ -443,6 +443,7 @@ mod tests {
         let mut s = Settings::default();
         s.output.line_ending = crate::model::LineEnding::Crlf;
         s.output.encoding = OutputEncoding::Utf8Bom;
+        s.lyrics.format = crate::model::OutputFormat::Lrc;
         let written = write_lyric_files(
             dir.path(),
             "song",

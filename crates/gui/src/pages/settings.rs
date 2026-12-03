@@ -863,7 +863,7 @@ impl SettingsPage {
                     _ => (
                         t("Login.State.NotConfigured"),
                         Tone::Neutral,
-                        t("Login.Detail.NotConfigured"),
+                        Default::default(),
                     ),
                 }
             };
@@ -919,12 +919,14 @@ impl SettingsPage {
                             }),
                     )
                     .child(Input::new(st).mask_toggle())
-                    .child(
-                        div()
-                            .typo(Type::BodySmall)
-                            .text_color(c.on_surface_variant)
-                            .child(detail),
-                    )
+                    .when(!detail.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .typo(Type::BodySmall)
+                                .text_color(c.on_surface_variant)
+                                .child(detail),
+                        )
+                    })
                     .into_any_element(),
             );
         }
@@ -976,7 +978,7 @@ impl SettingsPage {
         vec![
             self.group(
                 t("Settings.Group.Translate"),
-                Some(t("Settings.Group.TranslateHint")),
+                None,
                 vec![
                     self.field_row(t("UI.Extra08"), None, Field::BaiduId, 320., cx),
                     self.row(
@@ -994,18 +996,8 @@ impl SettingsPage {
                 ],
                 cx,
             ),
-            self.group(
-                t("Settings.Group.Cookie"),
-                Some(t("Settings.Group.CookieHint")),
-                cookie_rows,
-                cx,
-            ),
-            self.group(
-                t("Settings.ProvidersTitle"),
-                Some(t("Settings.ProvidersHint")),
-                providers,
-                cx,
-            ),
+            self.group(t("Settings.Group.Cookie"), None, cookie_rows, cx),
+            self.group(t("Settings.ProvidersTitle"), None, providers, cx),
         ]
     }
 
@@ -1077,7 +1069,7 @@ impl SettingsPage {
         for m in ProxyMode::ALL {
             mode = mode.item(t(m.i18n_key()), true);
         }
-        let mut rows = vec![self.row(t("UI.Type"), Some(t("UI.ProxyHelp")), mode, cx)];
+        let mut rows = vec![self.row(t("UI.Type"), None, mode, cx)];
         if http {
             rows.push(self.field_row(t("UI.Address"), None, Field::ProxyHost, 260., cx));
             rows.push(self.field_row(t("UI.Port"), None, Field::ProxyPort, 120., cx));
@@ -1110,7 +1102,7 @@ impl SettingsPage {
                 )
                 .into_any_element(),
         );
-        vec![self.group(t("UI.ProxySettings"), Some(t("UI.ProxyRestart")), rows, cx)]
+        vec![self.group(t("UI.ProxySettings"), None, rows, cx)]
     }
 
     fn folder_row(
@@ -1170,22 +1162,11 @@ impl SettingsPage {
         let s = eng.settings();
         let cache_dir = eng.paths.cache_dir(&s).display().to_string();
         let (n, bytes) = eng.disk().usage();
-        let help = [
-            "Help.Output.Index",
-            "Help.Output.Id",
-            "Help.Output.Name",
-            "Help.Output.Singer",
-            "Help.Output.Album",
-            "Help.Output.FillFunction",
-        ]
-        .iter()
-        .map(|k| t(k))
-        .collect::<Vec<_>>()
-        .join("   ");
+        let help = "${name} ${singer} ${album} ${id} ${index}".to_owned();
         vec![
             self.group(
                 t("UI.DownloadBehavior"),
-                Some(t("UI.DownloadHelp")),
+                None,
                 vec![
                     self.switch_row(
                         "skip-pure",
@@ -1454,13 +1435,8 @@ impl SettingsPage {
                 None,
                 vec![
                     self.row(t("UI.Extra28"), None, theme, cx),
-                    self.row(
-                        t("Settings.SeedColor"),
-                        Some(t("Settings.SeedColorHint")),
-                        seed_row,
-                        cx,
-                    ),
-                    self.row(t("UI.Language"), Some(t("UI.LanguageRestart")), lang, cx),
+                    self.row(t("Settings.SeedColor"), None, seed_row, cx),
+                    self.row(t("UI.Language"), None, lang, cx),
                 ],
                 cx,
             ),

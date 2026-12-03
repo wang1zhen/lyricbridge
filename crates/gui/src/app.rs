@@ -67,10 +67,10 @@ pub fn shortcut_table() -> Vec<(&'static str, &'static str, &'static str)> {
     };
     let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
     vec![
-        ("Shortcuts.Group.Search", "Shortcuts.ExactSearch", "Enter"),
+        ("Shortcuts.Group.Search", "Shortcuts.FuzzySearch", "Enter"),
         (
             "Shortcuts.Group.Search",
-            "Shortcuts.FuzzySearch",
+            "Shortcuts.ExactSearch",
             leak(format!("{m}Enter")),
         ),
         (

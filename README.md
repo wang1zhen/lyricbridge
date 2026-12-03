@@ -39,6 +39,8 @@ lyricbridge          # 不带参数启动图形界面 / no arguments opens the w
 
 ### 命令行 Command line
 
+Windows 上请用 `lyricbridge-cli`：安装程序会把它放进 PATH。`lyricbridge.exe` 是图形界面程序，在终端里运行时输出会出现在提示符之后。On Windows use `lyricbridge-cli` (the installer adds it to PATH); `lyricbridge.exe` is a GUI program, so shells do not wait for it.
+
 ```sh
 # 打印歌词 / print lyrics
 lyricbridge get "https://music.163.com/#/song?id=186016" --stdout
@@ -76,7 +78,7 @@ Cookies can also come from `LYRICBRIDGE_COOKIE_NETEASE` / `LYRICBRIDGE_COOKIE_QQ
 
 ### 数据位置 Data
 
-Settings live in `config.toml` in the platform config folder (`~/.config/lyricbridge`, `%APPDATA%\lyricbridge`, `~/Library/Application Support/lyricbridge`), or in `$LYRICBRIDGE_DATA_DIR` for a portable setup. On first start the settings of the original MusicLyricApp are imported automatically (`lyricbridge config import-legacy` does it on demand), and its song cache is read by the download manager.
+Settings live in `config.toml` in the platform config folder (`~/.config/lyricbridge`, `%APPDATA%\lyricbridge`, `~/Library/Application Support/lyricbridge`), or in `$LYRICBRIDGE_DATA_DIR` for a portable setup. `lyricbridge config path` prints the exact path.
 
 ## 构建 Building
 
@@ -99,7 +101,7 @@ Development aid: `cargo run -p lyricbridge-gui --example screenshots --features 
 |---|---|
 | `lyricbridge-core` | lyric engine, provider trait, settings, caches, saving, local music, translation, i18n |
 | `lyricbridge-providers` | NetEase (weapi), QQ Music (QRC triple DES), Kugou (KRC), Kuwo, Migu (MRC XXTEA), Soda Music, LRCLIB, YouTube Music (InnerTube); Spotify / Apple Music skeletons |
-| `lyricbridge-cli` | command line |
+| `lyricbridge-cli` | command line; also the console binary `lyricbridge-cli` (shipped on Windows) |
 | `lyricbridge-gui` | GPUI application with a Material Design 3 component library |
 | `lyricbridge` | the binary: GUI without arguments, command line with a command |
 

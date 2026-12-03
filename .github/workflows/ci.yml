@@ -66,6 +66,9 @@ jobs:
           key: ${{ matrix.target }}
       - name: Build
         run: cargo build --release --locked -p lyricbridge --target ${{ matrix.target }}
+      - name: Build console CLI (Windows)
+        if: runner.os == 'Windows'
+        run: cargo build --release --locked -p lyricbridge-cli --bin lyricbridge-cli --target ${{ matrix.target }}
       - name: Archive (Unix)
         if: runner.os != 'Windows'
         shell: bash
@@ -78,7 +81,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist, $env:NAME | Out-Null
-          Copy-Item target/${{ matrix.target }}/release/lyricbridge.exe, README.md, LICENSE, NOTICE $env:NAME
+          Copy-Item target/${{ matrix.target }}/release/lyricbridge.exe, target/${{ matrix.target }}/release/lyricbridge-cli.exe, README.md, LICENSE, NOTICE $env:NAME
           Compress-Archive -Path $env:NAME -DestinationPath "dist/$env:NAME.zip"
       - name: Installers
         shell: bash

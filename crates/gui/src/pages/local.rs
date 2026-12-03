@@ -635,12 +635,6 @@ impl LocalPage {
                         ),
                 )
             })
-            .child(
-                div()
-                    .typo(Type::BodySmall)
-                    .text_color(md(cx).c.on_surface_variant)
-                    .child(t("LocalScan.SaveHint")),
-            )
     }
 
     fn render_row(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -950,11 +944,7 @@ impl Render for LocalPage {
             .flex_col()
             .gap(px(16.))
             .p(px(24.))
-            .child(page_header(
-                t("Nav.Local"),
-                Some(t("LocalScan.Help").into()),
-                cx,
-            ))
+            .child(page_header(t("Nav.Local"), None, cx))
             .child(self.render_options(cx))
             .child(
                 div()

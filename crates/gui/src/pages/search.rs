@@ -122,8 +122,9 @@ impl SearchPage {
                 &query,
                 window,
                 |this, _, ev: &InputEvent, window, cx| match ev {
+                    // Enter searches keywords; Ctrl+Enter (or the switch) looks up ids and links.
                     InputEvent::PressEnter { secondary, .. } => {
-                        this.search(this.fuzzy || *secondary, window, cx)
+                        this.search(this.fuzzy && !*secondary, window, cx)
                     }
                     InputEvent::Focus => this.maybe_paste_clipboard(window, cx),
                     _ => {}
@@ -203,7 +204,7 @@ impl SearchPage {
             provider_labels,
             provider_sel,
             kind: s.search.kind,
-            fuzzy: false,
+            fuzzy: true,
             loading: false,
             current: None,
             cover: None,
@@ -941,12 +942,12 @@ impl SearchPage {
                             .flex()
                             .items_center()
                             .gap(px(8.))
-                            .child(Switch::new("fuzzy", self.fuzzy).on_change(cx.listener(
+                            .child(Switch::new("by-id", !self.fuzzy).on_change(cx.listener(
                                 |this, v: &bool, _, cx| {
-                                    this.fuzzy = *v;
+                                    this.fuzzy = !*v;
                                     let eng = engine(cx);
                                     if let Some(p) = eng.registry.get(&this.provider())
-                                        && *v
+                                        && this.fuzzy
                                         && !p.descriptor().capabilities.supports_search(this.kind)
                                     {
                                         this.kind = SearchKind::Song;
@@ -958,7 +959,7 @@ impl SearchPage {
                                 div()
                                     .typo(Type::LabelLarge)
                                     .text_color(c.on_surface_variant)
-                                    .child(t("Search.Fuzzy")),
+                                    .child(t("Search.ById")),
                             ),
                     )
                     .child(

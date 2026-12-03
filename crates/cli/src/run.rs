@@ -48,13 +48,7 @@ pub fn app_paths(global: &GlobalArgs) -> AppPaths {
 /// Loads settings, applies the global overrides and creates the engine.
 pub fn open_engine(global: &GlobalArgs) -> anyhow::Result<Arc<Engine>> {
     let paths = app_paths(global);
-    let loaded = settings::load_or_init(&paths)?;
-    if let Some(from) = &loaded.imported_from
-        && !global.quiet
-    {
-        eprintln!("Imported settings of MusicLyricApp from {}", from.display());
-    }
-    let mut s = loaded.settings;
+    let mut s = settings::load_or_init(&paths)?;
     i18n::set_language(global.lang.as_deref().unwrap_or(&s.general.language));
     if let Some(proxy) = &global.proxy {
         if proxy.eq_ignore_ascii_case("direct") {
@@ -822,18 +816,6 @@ pub fn config(engine: Arc<Engine>, cmd: ConfigCommand) -> anyhow::Result<i32> {
                 .map_err(|e| anyhow!("invalid value for `{key}`: {e}"))?;
             engine.update_settings(|cur| *cur = s);
             engine.save_settings()?;
-        }
-        ConfigCommand::ImportLegacy { path } => {
-            let path = path
-                .or_else(|| {
-                    settings::legacy_data_dir().map(|d| d.join(settings::LEGACY_CONFIG_FILE_NAME))
-                })
-                .ok_or_else(|| anyhow!("MusicLyricApp settings not found"))?;
-            let s =
-                settings::import_legacy_file(&path).with_context(|| path.display().to_string())?;
-            engine.update_settings(|cur| *cur = s);
-            engine.save_settings()?;
-            println!("Imported {}", path.display());
         }
         ConfigCommand::Reset => {
             engine.update_settings(|cur| {

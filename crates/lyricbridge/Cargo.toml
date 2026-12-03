@@ -1,6 +1,6 @@
 [package]
 name = "lyricbridge"
-description = "Fetch, convert and save lyrics from NetEase Cloud Music, QQ Music and Soda Music — GUI and command line"
+description = "Fetch, convert and save lyrics from online music services — GUI and command line"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -28,3 +28,31 @@ product-name = "LyricBridge"
 identifier = "io.github.lyricbridge"
 category = "Music"
 icons = ["../../assets/app-logo.png"]
+
+# The Windows installer also ships the console build `lyricbridge-cli.exe` (built from the `lyricbridge-cli`
+# package next to the main binary) in `<install dir>\bin` and adds that folder to the user's PATH; the
+# uninstaller removes both. PATH is edited from PowerShell on the raw registry value, so long PATHs are not
+# truncated by NSIS string limits and `%VAR%` entries stay unexpanded.
+[package.metadata.packager.nsis]
+preinstall-section = '''
+!include WinMessages.nsh
+!searchreplace CLISRCPATH "${MAINBINARYSRCPATH}" "lyricbridge.exe" "lyricbridge-cli.exe"
+
+Section CommandLine
+  SetOutPath "$INSTDIR\bin"
+  File "/oname=lyricbridge-cli.exe" "${CLISRCPATH}"
+  System::Call 'Kernel32::SetEnvironmentVariable(t "LB_BIN", t "$INSTDIR\bin")'
+  nsExec::Exec `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d=$$env:LB_BIN; $$k=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment'); $$p=[string]$$k.GetValue('Path','','DoNotExpandEnvironmentNames'); if (($$p -split ';') -notcontains $$d) { $$k.SetValue('Path', ($$p.TrimEnd(';') + ';' + $$d).TrimStart(';'), 'ExpandString') }"`
+  Pop $0
+  SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=5000
+SectionEnd
+
+Section un.CommandLine
+  System::Call 'Kernel32::SetEnvironmentVariable(t "LB_BIN", t "$INSTDIR\bin")'
+  nsExec::Exec `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d=$$env:LB_BIN; $$k=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment'); $$p=[string]$$k.GetValue('Path','','DoNotExpandEnvironmentNames'); if (($$p -split ';') -contains $$d) { $$n=(($$p -split ';') | Where-Object { $$_ -and $$_ -ne $$d }) -join ';'; if ($$n) { $$k.SetValue('Path', $$n, 'ExpandString') } else { $$k.DeleteValue('Path', $$false) } }"`
+  Pop $0
+  SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=5000
+  Delete "$INSTDIR\bin\lyricbridge-cli.exe"
+  RMDir "$INSTDIR\bin"
+SectionEnd
+'''

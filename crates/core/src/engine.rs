@@ -100,11 +100,7 @@ impl Engine {
     }
 
     fn make_disk(paths: &AppPaths, settings: &Settings) -> DiskCache {
-        let legacy = settings::legacy_data_dir()
-            .map(|d| d.join("cache"))
-            .into_iter();
         DiskCache::new(paths.cache_dir(settings), settings.cache.max_size_mb)
-            .with_legacy_dirs(legacy)
     }
 
     /// Lets providers create credentials they need (Soda's device id) and saves them.

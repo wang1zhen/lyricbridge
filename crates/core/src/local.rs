@@ -654,6 +654,7 @@ mod tests {
         std::fs::write(&audio, b"").unwrap();
         let mut settings = Settings::default();
         settings.output.encoding = crate::model::OutputEncoding::Utf8Bom;
+        settings.lyrics.format = crate::model::OutputFormat::Lrc;
         let opts = LocalSaveOptions {
             scan_root: root.clone(),
             output_root: dir.path().join("output"),
